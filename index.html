@@ -7,50 +7,97 @@
 <style>
 body {
     font-family: Arial, sans-serif;
-    margin:0;
-    background:#121212;
-    color:white;
+    margin: 0;
+    background: #121212;
+    color: white;
 }
 .login {
-    height:100vh;
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 .card {
-    background:#1e1e1e;
-    padding:30px;
-    border-radius:16px;
-    width:320px;
-    box-shadow:0 0 20px rgba(0,0,0,.4);
+    background: #1e1e1e;
+    padding: 30px;
+    border-radius: 16px;
+    width: 320px;
+    box-shadow: 0 0 20px rgba(0,0,0,.4);
 }
 input {
-    width:100%;
-    padding:12px;
-    margin:8px 0;
-    border-radius:8px;
-    border:none;
-    box-sizing:border-box;
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0;
+    border-radius: 8px;
+    border: none;
+    box-sizing: border-box;
 }
-
 button {
-    width:100%;
-    padding:12px;
-    border:none;
-    border-radius:8px;
-    background:#ff9800;
-    cursor:pointer;
-    font-weight:bold;
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: #ff9800;
+    cursor: pointer;
+    font-weight: bold;
+    color: #121212;
+    transition: background 0.2s, transform 0.1s;
+}
+button:hover {
+    background: #ffa726;
 }
 #app {
-    display:none;
-    max-width:1200px;
-    margin:auto;
-    padding:20px;
+    display: none;
+    max-width: 1200px;
+    margin: auto;
+    padding: 20px;
 }
+
+/* Pleilistu pogu režģis */
+.playlists-wrapper {
+    margin: 15px 0 20px 0;
+}
+.playlists-label {
+    font-size: 14px;
+    color: #aaa;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.playlists {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.playlist-btn {
+    width: auto;
+    padding: 10px 14px;
+    background: #242424;
+    color: #e0e0e0;
+    border: 1px solid #383838;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: bold;
+}
+.playlist-btn:hover {
+    background: #333;
+}
+.playlist-btn.active {
+    background: #ff9800;
+    color: #121212;
+    border-color: #ff9800;
+}
+
 #search {
-    font-size:22px;
-    padding:16px;
+    font-size: 20px;
+    padding: 16px;
+    margin-bottom: 10px;
+}
+#favoritesToggle {
+    margin-bottom: 5px;
+}
+#favoritesToggle.active-view {
+    background: #ffd54f;
 }
 
 .song {
@@ -61,7 +108,9 @@ button {
     padding: 10px 12px;
     border-bottom: 1px solid #333;
 }
-
+.song:hover {
+    background: #1a1a1a;
+}
 .fav-btn {
     width: auto;
     padding: 5px 10px;
@@ -71,13 +120,22 @@ button {
     border: none;
     cursor: pointer;
 }
-
+.fav-btn:hover {
+    background: transparent;
+    color: #ffb300;
+}
 .fav-btn.active {
     color: #ffb300;
 }
 .counter {
-    margin:15px 0;
-    color:#ccc;
+    margin: 15px 0;
+    color: #ccc;
+}
+.error-note {
+    color: #ff6b6b;
+    padding: 12px;
+    background: #2a1818;
+    border-radius: 8px;
 }
 </style>
 </head>
@@ -86,8 +144,8 @@ button {
 <div id="loginPage" class="login">
   <div class="card">
     <h2>Autorizācija</h2>
-    <input id="user" placeholder="Lietotājvārds">
-    <input id="pass" type="password" placeholder="Parole">
+    <input id="user" placeholder="Lietotājvārds" onkeydown="if(event.key==='Enter') login()">
+    <input id="pass" type="password" placeholder="Parole" onkeydown="if(event.key==='Enter') login()">
     <button onclick="login()">Ieiet</button>
     <p id="msg"></p>
   </div>
@@ -95,10 +153,16 @@ button {
 
 <div id="app">
     <h1>🎤 Teikas Ezīša Karaoke</h1>
+
+    <div class="playlists-wrapper">
+        <div class="playlists-label">Izvēlies pleilisti:</div>
+        <div class="playlists" id="playlistButtons"></div>
+    </div>
+
     <input id="search" placeholder="Meklēt dziesmu..." oninput="filterSongs()">
     <button id="favoritesToggle" onclick="toggleFavoritesView()">
-    ⭐ Mani favorīti
-</button>
+        ⭐ Mani favorīti
+    </button>
     <div class="counter" id="counter"></div>
     <div id="songs"></div>
 </div>
@@ -107,43 +171,131 @@ button {
 const USERNAME = "karaoke";
 const PASSWORD = "migla"; // ---------------------------------------------------vari mainīt šeit
 
-    //-------------lashishana no csv faila
+// Pleilistu saraksts un atbilstošie CSV failu nosaukumi mapē
+const PLAYLISTS = [
+    { id: "all", name: "🎵 Visas dziesmas", file: null },
+    { id: "dzeris", name: "ESMU DZĒRIS", file: "esmu_dzeris.csv" },
+    { id: "emo", name: "ES ESMU E M O", file: "es_esmu_emo.csv" },
+    { id: "memes", name: "MEMES", file: "memes.csv" },
+    { id: "unikals", name: "ESMU UNIKĀLS (KINDA)", file: "esmu_unikals.csv" },
+    { id: "multfilmas", name: "NO MULTFILMĀM", file: "no_multfilmam.csv" },
+    { id: "top2010", name: "TOP 150 2010tie", file: "top_150_2010tie.csv" },
+    { id: "top2000", name: "TOP 150 2000šie", file: "top_150_2000sie.csv" },
+    { id: "koris", name: "Tu esi koris", file: "tu_esi_koris.csv" },
+    { id: "klasika", name: "KARAOKE KLASIKA", file: "karaoke_klasika.csv" },
+    { id: "latviesi", name: "LATVIEŠI", file: "latviesi.csv" },
+    { id: "ziemisi", name: "ZIEMĪŠI", file: "ziemisi.csv" }
+];
+
+let currentPlaylistId = "all";
+let loadedPlaylists = {}; // Kešatmiņa ielādētajiem CSV failiem
 let songs = [];
-
-async function loadSongs() {
-    const response = await fetch("songs.csv?v=" + Date.now());
-    const text = await response.text();
-
-    songs = text
-        .split(/\r?\n/)
-        .map(line => line.trim())
-        .filter(line => line.length > 0);
-}
-    
-function login() {
-    if (
-        document.getElementById('user').value === USERNAME &&
-        document.getElementById('pass').value === PASSWORD
-    ) {
-        document.getElementById('loginPage').style.display='none';
-        document.getElementById('app').style.display='block';
-        //----------te notiek visa fiich
-        loadSongs().then(() => {
-            renderSongs(songs);
-        });
-        
-    } else {
-        document.getElementById('msg').textContent = 'Tu nemāki rakstīt :(';
-        //document.getElementById('msg').textContent = 'Nepareizs lietotājvārds vai parole!';
-    }
-}
-
+let showingFavorites = false;
 
 let favorites = new Set(
     JSON.parse(localStorage.getItem("teikasKaraokeFavorites") || "[]")
 );
 
-let showingFavorites = false;
+function login() {
+    if (
+        document.getElementById('user').value === USERNAME &&
+        document.getElementById('pass').value === PASSWORD
+    ) {
+        document.getElementById('loginPage').style.display = 'none';
+        document.getElementById('app').style.display = 'block';
+        initPlaylists();
+    } else {
+        document.getElementById('msg').textContent = 'Tu nemāki rakstīt :(';
+    }
+}
+
+function initPlaylists() {
+    const container = document.getElementById("playlistButtons");
+    container.innerHTML = PLAYLISTS.map(pl => `
+        <button 
+            class="playlist-btn ${pl.id === currentPlaylistId ? 'active' : ''}" 
+            data-id="${pl.id}"
+            onclick="selectPlaylist('${pl.id}')"
+        >${escapeHtml(pl.name)}</button>
+    `).join("");
+
+    selectPlaylist("all");
+}
+
+async function fetchCsvFile(filename) {
+    if (loadedPlaylists[filename]) {
+        return loadedPlaylists[filename];
+    }
+
+    try {
+        const response = await fetch(filename + "?v=" + Date.now());
+        if (!response.ok) {
+            throw new Error("Fails nav atrasts: " + filename);
+        }
+        const text = await response.text();
+        const parsed = text
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(line => line.length > 0);
+
+        loadedPlaylists[filename] = parsed;
+        return parsed;
+    } catch (err) {
+        console.warn(err.message);
+        return null;
+    }
+}
+
+async function selectPlaylist(playlistId) {
+    currentPlaylistId = playlistId;
+
+    // Ja lietotājs skatījās favorītus un uzspieda uz pleilistes, pārslēdzamies atpakaļ uz pleilistes skatu
+    if (showingFavorites) {
+        showingFavorites = false;
+        document.getElementById("favoritesToggle").textContent = "⭐ Mani favorīti";
+        document.getElementById("favoritesToggle").classList.remove("active-view");
+    }
+
+    // Atjaunojam aktīvās pogas stilu
+    document.querySelectorAll(".playlist-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.id === playlistId);
+    });
+
+    document.getElementById("counter").textContent = "Ielādē dziesmas...";
+    document.getElementById("songs").innerHTML = "";
+
+    if (playlistId === "all") {
+        const filePlaylists = PLAYLISTS.filter(p => p.file !== null);
+        const results = await Promise.all(filePlaylists.map(p => fetchCsvFile(p.file)));
+        
+        // Apvienojam visas dziesmas un noņemam dublikātus
+        const combined = new Set();
+        results.forEach(list => {
+            if (list) {
+                list.forEach(song => combined.add(song));
+            }
+        });
+        songs = [...combined];
+        filterSongs();
+    } else {
+        const pl = PLAYLISTS.find(p => p.id === playlistId);
+        const list = await fetchCsvFile(pl.file);
+
+        if (list === null) {
+            songs = [];
+            document.getElementById("counter").textContent = "Neizdevās ielādēt pleilisti";
+            document.getElementById("songs").innerHTML = `
+                <div class="error-note">
+                    Nevarēja atrast failu <b>${escapeHtml(pl.file)}</b>. Pārliecinies, ka tas atrodas tajā pašā mapē kur šī mājaslapa.
+                </div>
+            `;
+            return;
+        }
+
+        songs = list;
+        filterSongs();
+    }
+}
 
 function escapeHtml(value) {
     return value.replace(/[&<>"']/g, char => ({
@@ -183,12 +335,18 @@ function renderSongs(list) {
         `;
     }).join("");
 
+    const activePlaylist = PLAYLISTS.find(p => p.id === currentPlaylistId);
+    const label = showingFavorites ? "Mani favorīti" : activePlaylist.name;
+
     document.getElementById("counter").textContent =
-        "Atrastas " + list.length + " dziesmas";
+        `${label} — atrastas ${list.length} dziesmas (kopā favorītos: ${favorites.size})`;
 }
 
 function toggleFavorite(button) {
-    const song = button.dataset.song;
+    // Atkodējam HTML simbolus atpakaļ uz īsto tekstu
+    const temp = document.createElement("textarea");
+    temp.innerHTML = button.dataset.song;
+    const song = temp.value;
 
     if (favorites.has(song)) {
         favorites.delete(song);
@@ -203,8 +361,9 @@ function toggleFavorite(button) {
 function toggleFavoritesView() {
     showingFavorites = !showingFavorites;
 
-    document.getElementById("favoritesToggle").textContent =
-        showingFavorites ? "🎵 Visas dziesmas" : "⭐ Mani favorīti";
+    const btn = document.getElementById("favoritesToggle");
+    btn.textContent = showingFavorites ? "🎵 Atpakaļ uz pleilisti" : "⭐ Mani favorīti";
+    btn.classList.toggle("active-view", showingFavorites);
 
     filterSongs();
 }
@@ -219,8 +378,9 @@ function filterSongs() {
 
     const q = normalize(document.getElementById("search").value);
 
+    // Ja skatāmies favorītus, rādām VISUS saglabātos favorītus (neatkarīgi no atvērtās pleilistes)
     const source = showingFavorites
-        ? songs.filter(song => favorites.has(song))
+        ? [...favorites]
         : songs;
 
     const filtered = source.filter(song =>
